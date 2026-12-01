@@ -1,0 +1,24 @@
+.article-card h2 {
+  font-size: var(--text-lg);
+  margin-bottom: var(--space-1);
+}
+
+.article-card h2 a {
+  color: var(--color-secondary);
+  text-decoration: none;
+}
+
+.article-card h2 a:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.article-url {
+  display: inline-block;
+  max-width: 100%;
+  margin-bottom: var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
