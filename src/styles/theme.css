@@ -302,6 +302,10 @@ a:hover {
   gap: var(--space-5);
 }
 
+.page-layout--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .item-list {
   list-style: none;
   margin: 0;
