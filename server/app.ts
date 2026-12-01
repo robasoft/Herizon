@@ -78,7 +78,7 @@ const toEvent = (row: EventRow) => ({
   postedBy: Number(row.postedBy),
 })
 
-export function createApp(dataDir: string) {
+export function createApp(dataDir: string, clientDir?: string) {
   const users = createCsvTable<UserRow>(
     path.join(dataDir, 'users.csv'),
     ['id', 'firstName', 'lastName', 'email'],
@@ -209,6 +209,20 @@ export function createApp(dataDir: string) {
     }
     res.status(201).json({ mentorship: toMentorship(created), user: toUser(user) })
   })
+
+  if (clientDir) {
+    app.use(express.static(clientDir))
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || req.path === '/api' || req.path.startsWith('/api/')) {
+        next()
+        return
+      }
+
+      res.sendFile(path.join(clientDir, 'index.html'), (error) => {
+        if (error) next(error)
+      })
+    })
+  }
 
   return app
 }

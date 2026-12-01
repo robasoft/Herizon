@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import os from 'node:os'
@@ -8,14 +8,18 @@ import { after, before, test } from 'node:test'
 import { createApp } from './app.ts'
 
 let dataDir: string
+let clientDir: string
 let server: Server
 let baseUrl: string
 
 before(async () => {
   dataDir = await mkdtemp(path.join(os.tmpdir(), 'herizon-'))
-  server = createApp(dataDir).listen(0)
+  clientDir = path.join(dataDir, 'dist')
+  await mkdir(clientDir)
+  await writeFile(path.join(clientDir, 'index.html'), '<!doctype html><title>Herizon test shell</title>', 'utf8')
+  server = createApp(dataDir, clientDir).listen(0)
   await new Promise((resolve) => server.once('listening', resolve))
-  baseUrl = `http://localhost:${(server.address() as AddressInfo).port}/api`
+  baseUrl = `http://localhost:${(server.address() as AddressInfo).port}`
 })
 
 after(async () => {
@@ -24,7 +28,7 @@ after(async () => {
 })
 
 const post = (route: string, body: unknown) =>
-  fetch(`${baseUrl}/${route}`, {
+  fetch(`${baseUrl}/api/${route}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -34,12 +38,12 @@ const post = (route: string, body: unknown) =>
 const json = (res: Response): Promise<any> => res.json()
 
 test('seeds Rob Anderson and the template event on first run', async () => {
-  const users = await json(await fetch(`${baseUrl}/users`))
+  const users = await json(await fetch(`${baseUrl}/api/users`))
   assert.deepEqual(users, [
     { id: 1, firstName: 'Rob', lastName: 'Anderson', email: 'robanderson@hotmail.ca' },
     { id: 2, firstName: 'Kryssel', lastName: 'Fernandez', email: 'kf@tundra.com' },
   ])
-  const events = await json(await fetch(`${baseUrl}/events`))
+  const events = await json(await fetch(`${baseUrl}/api/events`))
   assert.equal(events[0].name, 'Wine, Women & Wealth Seminar')
   assert.equal(events[0].ticketPrice, 50)
 })
@@ -58,7 +62,7 @@ test('round-trips events containing commas, quotes and newlines through the CSV'
   assert.equal(created.id, 2)
   assert.equal(created.ticketPrice, 12.5)
 
-  const events = await json(await fetch(`${baseUrl}/events`))
+  const events = await json(await fetch(`${baseUrl}/api/events`))
   assert.equal(events.find((e: { id: number }) => e.id === 2).location, location)
   assert.match(await readFile(path.join(dataDir, 'events.csv'), 'utf8'), /^id,name,date,location,ticketPrice,postedBy/)
 })
@@ -89,7 +93,7 @@ test('seeds the first article and lists newly posted articles first', async () =
   const created = await json(res)
   assert.ok(Date.parse(created.postedAt) >= before - 1000)
 
-  const articles = await json(await fetch(`${baseUrl}/articles`))
+  const articles = await json(await fetch(`${baseUrl}/api/articles`))
   assert.deepEqual(
     articles.map((a: { name: string; url: string }) => [a.name, a.url]),
     [
@@ -112,7 +116,7 @@ test('rejects articles with non-http links or unknown users', async () => {
 })
 
 test('seeds Rob as a mentee and Kryssel as a mentor', async () => {
-  const mentorships = await json(await fetch(`${baseUrl}/mentorships`))
+  const mentorships = await json(await fetch(`${baseUrl}/api/mentorships`))
   assert.deepEqual(
     mentorships.map((m: { userId: number; role: string }) => [m.userId, m.role]),
     [
@@ -140,7 +144,7 @@ test('mentorship sign-up reuses users by email, creates new ones, and blocks dup
   })
   assert.equal(newcomer.status, 201)
   const { user } = await json(newcomer)
-  const users = await json(await fetch(`${baseUrl}/users`))
+  const users = await json(await fetch(`${baseUrl}/api/users`))
   assert.ok(users.some((u: { id: number; email: string }) => u.id === user.id && u.email === 'ava@example.com'))
 
   const duplicate = await post('mentorships', {
@@ -163,4 +167,17 @@ test('creates users and rejects duplicate emails case-insensitively', async () =
 
   const duplicate = await post('users', { firstName: 'Rob', lastName: 'A', email: 'RobAnderson@Hotmail.ca' })
   assert.equal(duplicate.status, 409)
+})
+
+test('serves the React app for client routes without catching API requests', async () => {
+  for (const route of ['/events', '/articles', '/mentorship']) {
+    const response = await fetch(`${baseUrl}${route}`)
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type') ?? '', /text\/html/)
+    assert.match(await response.text(), /Herizon test shell/)
+  }
+
+  const missingApiRoute = await fetch(`${baseUrl}/api/not-a-route`)
+  assert.equal(missingApiRoute.status, 404)
+  assert.doesNotMatch(await missingApiRoute.text(), /Herizon test shell/)
 })

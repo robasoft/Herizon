@@ -19,6 +19,17 @@ npm run dev      # starts the API (port 3001) and the Vite dev server (http://lo
 | `npm run build`  | Type-check and build the front end to `dist/`       |
 | `npm run lint`   | Lint with oxlint                                    |
 
+## Production
+
+Build the front end and run the Express server:
+
+```sh
+npm run build
+npm start
+```
+
+The server serves both the built React app (including direct navigation to Events, Articles, and Mentorship) and the `/api` endpoints from the same origin. Deploy the Node server with the built `dist/` directory and a persistent writable `data/` directory for CSV storage. `npm run preview` is only for previewing the static front end; it does not run the CSV API.
+
 ## Back end
 
 The API lives in `server/` and persists to CSV files in `data/`. Missing files are created automatically with seed data.
